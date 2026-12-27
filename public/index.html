@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Sahil vs Friend Bike Race</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#fff;font-family:system-ui,Arial}main{max-width:900px;margin:auto;padding:16px}.panel{background:#1d2a3d;border:1px solid #34445b;border-radius:16px;padding:14px;margin:10px 0}.row{display:flex;gap:10px;flex-wrap:wrap}input,button{font:inherit;border-radius:10px;padding:12px;border:0}input{min-width:0;flex:1;background:#fff;color:#111}button{background:#f5a623;color:#171717;font-weight:800;cursor:pointer}.muted{color:#b7c4d6;font-size:14px}#game{height:340px;position:relative;overflow:hidden;border-radius:14px;background:linear-gradient(#9bd3ef 0 42%,#567c42 42% 100%)}canvas{display:block;width:100%;height:100%}.hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 4px #000}.avatars{display:flex;gap:10px}.avatar{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid white}.hide{display:none}#throttle{width:100%;padding:18px;margin-top:10px;background:#20c77a;color:#062b1a;font-size:18px;touch-action:manipulation}
+</style></head><body><main>
+<h1>🏍️ SAHIL <span style="color:#f5a623">VS</span> FRIEND</h1><p class="muted">3D-style online two-player bike race prototype</p>
+<section class="panel" id="lobby"><label>Your name</label><div class="row"><input id="name" value="Sahil" maxlength="18"><button id="create">Create room</button></div><div class="row" style="margin-top:10px"><input id="code" placeholder="Room code"><button id="join">Join room</button></div><p id="status" class="muted" aria-live="polite">Create a room, then share its code with your friend.</p><div class="row avatars"><div><img class="avatar" src="photos/sahil.jpeg" alt="Sahil"><div class="muted">Sahil</div></div><div><img class="avatar" src="photos/friend.jpeg" alt="Friend"><div class="muted">Friend</div></div></div></section>
+<section class="panel"><div class="row" style="justify-content:space-between"><strong id="roomLabel">Room: —</strong><strong id="countdown">Waiting for players</strong></div><div id="game"><div class="hud"><span id="p1label">Sahil · 0%</span><span id="p2label">Friend · 0%</span></div><canvas id="scene"></canvas></div><button id="ready" style="width:100%;margin-top:10px" disabled>READY</button><button id="throttle" disabled>HOLD TO ACCELERATE 🏁</button><p class="muted">Hold the green button to accelerate. Both players must press READY before the countdown.</p><h2 id="result" aria-live="polite"></h2></section>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const socket=io();let roomCode=null,player=null,progress=0,started=false,holding=false,frame=0;
+const $=id=>document.getElementById(id),status=t=>$('status').textContent=t;
+socket.on('connect',()=>status('Connected. Create a room or join your friend.'));
+socket.on('roomCreated',d=>{roomCode=d.code;player=d.player;$('roomLabel').textContent='Room: '+roomCode;status('Room created! Friend ko code bhejo: '+roomCode);$('ready').disabled=false;});
+socket.on('joinedRoom',d=>{roomCode=d.code;player=d.player;$('roomLabel').textContent='Room: '+roomCode;status('Room joined. Press READY.');$('ready').disabled=false;});
+socket.on('errorMsg',status);
+socket.on('roomState',r=>{const a=r.players?.p1,b=r.players?.p2;$('p1label').textContent=(a?.name||'Sahil')+' · '+Math.round(a?.progress||0)+'%';$('p2label').textContent=(b?.name||'Friend')+' · '+Math.round(b?.progress||0)+'%';if(a&&b)status('Both players connected. Press READY!');});
+socket.on('raceStart',()=>{started=true;progress=0;$('result').textContent='';let n=3;$('countdown').textContent=''+n;const t=setInterval(()=>{n--;if(n>0)$('countdown').textContent=''+n;else{$('countdown').textContent='GO!';clearInterval(t);setTimeout(()=>$('countdown').textContent='RACE ON',700)}},1000);});
+socket.on('winner',d=>{started=false;holding=false;$('throttle').textContent='RACE FINISHED';$('result').textContent='🏆 '+d.name+' WINS!';});
+$('create').onclick=()=>socket.emit('createRoom',$('name').value.trim()||'Sahil');
+$('join').onclick=()=>socket.emit('joinRoom',{code:$('code').value.trim(),name:$('name').value.trim()||'Friend'});
+$('ready').onclick=()=>{socket.emit('ready');$('ready').disabled=true;status('Ready! Waiting for the other rider...')};
+const throttle=$('throttle');throttle.disabled=false;throttle.addEventListener('pointerdown',e=>{if(started)holding=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>throttle.addEventListener(ev,()=>holding=false));
+const canvas=$('scene'),renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd3ef);scene.fog=new THREE.Fog(0x9bd3ef,25,100);
+const camera=new THREE.PerspectiveCamera(55,canvas.clientWidth/canvas.clientHeight,.1,150);camera.position.set(0,7,14);camera.lookAt(0,0,0);
+scene.add(new THREE.HemisphereLight(0xffffff,0x49603a,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-5,12,7);scene.add(sun);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(12,130),new THREE.MeshStandardMaterial({color:0x343b45}));road.rotation.x=-Math.PI/2;road.position.z=-48;scene.add(road);
+for(let x of [-6,6]){const line=new THREE.Mesh(new THREE.BoxGeometry(.18,.04,130),new THREE.MeshStandardMaterial({color:0xffffff}));line.position.set(x,.03,-48);scene.add(line)}
+for(let z=-105;z<15;z+=8){const dash=new THREE.Mesh(new THREE.BoxGeometry(.18,.05,3),new THREE.MeshStandardMaterial({color:0xffffff}));dash.position.set(0,.05,z);scene.add(dash)}
+function bike(color,x){const g=new THREE.Group();const mat=new THREE.MeshStandardMaterial({color,roughness:.65});const dark=new THREE.MeshStandardMaterial({color:0x15191f});const wheelGeo=new THREE.TorusGeometry(.48,.13,10,20);for(let z of [-.85,.85]){const w=new THREE.Mesh(wheelGeo,dark);w.rotation.y=Math.PI/2;w.position.set(0,.55,z);g.add(w)}const body=new THREE.Mesh(new THREE.BoxGeometry(.65,.35,1.3),mat);body.position.set(0,1,0);g.add(body);const seat=new THREE.Mesh(new THREE.BoxGeometry(.55,.16,.65),dark);seat.position.set(0,1.28,-.05);g.add(seat);const rider=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat);rider.position.set(0,1.85,-.05);g.add(rider);const handle=new THREE.Mesh(new THREE.BoxGeometry(1,.08,.1),dark);handle.position.set(0,1.35,.65);g.add(handle);g.position.x=x;scene.add(g);return g}
+const b1=bike(0x16a6d9,-2.3),b2=bike(0xf2a623,2.3);
+function animate(){requestAnimationFrame(animate);if(holding&&started){progress=Math.min(100,progress+.22);socket.emit('progress',progress);if(progress>=100)holding=false}const targetZ=-progress*.72;b1.position.z=targetZ;b2.position.z=targetZ;frame+=.04;road.position.z=-48+(frame%8);renderer.render(scene,camera)}animate();
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(canvas);
+</script></body></html>
